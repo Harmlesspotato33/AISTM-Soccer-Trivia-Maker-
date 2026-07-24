@@ -22,11 +22,11 @@ export async function POST(request: Request) {
       messages: [
         {
           role: "system",
-          content: "You are a soccer trivia expert. Generate questions in valid JSON format only."
+          content: "You are a soccer trivia expert. Generate questions in valid JSON format only. All questions should reference 2026 as the current year."
         },
         {
           role: "user",
-          content: `Generate exactly ${count} soccer trivia questions about "${topic}" at ${difficulty} difficulty level.
+          content: `Generate exactly ${count} soccer trivia questions about "${topic}" at ${difficulty} difficulty level. Treat 2026 as the current year.
 
 Return ONLY a valid JSON array with this exact structure, no additional text or markdown:
 [
@@ -43,7 +43,8 @@ Rules:
 - Difficulty level: ${difficulty}
 - Each question must have exactly 4 options
 - The correctAnswer must match one of the options exactly
-- Include a brief explanation for each answer`
+- Include a brief explanation for each answer
+- Reference 2026 as the current year where applicable`
         }
       ],
       temperature: 0.8,

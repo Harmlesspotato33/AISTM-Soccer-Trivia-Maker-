@@ -5,12 +5,13 @@ import { useState, useEffect } from "react";
 interface MultiplayerLobbyProps {
   onBack: () => void;
   onStartGame: (roomCode: string, playerName: string) => void;
+  playerName?: string;
 }
 
-export default function MultiplayerLobby({ onBack, onStartGame }: MultiplayerLobbyProps) {
+export default function MultiplayerLobby({ onBack, onStartGame, playerName: initialName }: MultiplayerLobbyProps) {
   const [mode, setMode] = useState<"menu" | "create" | "join">("menu");
   const [roomCode, setRoomCode] = useState("");
-  const [playerName, setPlayerName] = useState("");
+  const [playerName, setPlayerName] = useState(initialName || "");
   const [players, setPlayers] = useState<string[]>([]);
   const [isHost, setIsHost] = useState(false);
 

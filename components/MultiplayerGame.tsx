@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { TriviaQuestion } from "@/app/page";
+import { addCoins, recordGame } from "@/lib/accounts";
 
 interface MultiplayerGameProps {
   roomCode: string;
@@ -17,6 +18,8 @@ export default function MultiplayerGame({ roomCode, playerName, questions, onFin
   const [answered, setAnswered] = useState(false);
   const [scores, setScores] = useState<Record<string, number>>({});
   const [showResults, setShowResults] = useState(false);
+  const [coinsEarned, setCoinsEarned] = useState(0);
+  const [showCoinPopup, setShowCoinPopup] = useState(false);
 
   const q = questions[currentQuestion];
   const shapes = ["▲", "◆", "●", "■"];
@@ -45,7 +48,7 @@ export default function MultiplayerGame({ roomCode, playerName, questions, onFin
     }
   }, [roomCode]);
 
-  const handleAnswer = (answer: string) => {
+  const handleAnswer = async (answer: string) => {
     if (answered || showResults) return;
     
     setAnswered(true);
@@ -64,6 +67,10 @@ export default function MultiplayerGame({ roomCode, playerName, questions, onFin
         scores: newScores
       }));
       setScores(newScores);
+      await addCoins(playerName, 100);
+      setCoinsEarned((prev) => prev + 100);
+      setShowCoinPopup(true);
+      setTimeout(() => setShowCoinPopup(false), 1500);
     }
 
     setTimeout(() => nextQuestion(), 2000);
@@ -81,6 +88,7 @@ export default function MultiplayerGame({ roomCode, playerName, questions, onFin
 
   if (showResults) {
     const sortedScores = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+    const playerCoins = (scores[playerName] || 0) * 100;
     return (
       <div className="fixed inset-0 bg-[#f2f2f2] flex flex-col items-center justify-center p-8">
         <div className="text-center space-y-6 max-w-2xl">
@@ -95,9 +103,22 @@ export default function MultiplayerGame({ roomCode, playerName, questions, onFin
                   <span className="text-3xl font-black text-[#333]">#{idx + 1}</span>
                   <span className="text-xl font-bold text-[#333]">{player[0]}</span>
                 </div>
-                <span className="text-2xl font-black text-[#46178f]">{player[1]} pts</span>
+                <div className="flex items-center gap-3">
+                  <span className="text-lg font-bold text-gray-500">{player[1] * 100} 🪙</span>
+                  <span className="text-2xl font-black text-[#46178f]">{player[1]} pts</span>
+                </div>
               </div>
             ))}
+          </div>
+
+          <div className="bg-gradient-to-r from-yellow-400 to-amber-500 rounded-2xl p-6 shadow-lg">
+            <div className="flex items-center justify-center gap-3">
+              <span className="text-5xl">🪙</span>
+              <div className="text-left">
+                <p className="text-amber-900 text-sm font-bold uppercase">Your Coins Earned</p>
+                <p className="text-4xl font-black text-amber-950">+{playerCoins}</p>
+              </div>
+            </div>
           </div>
 
           <button
@@ -113,6 +134,15 @@ export default function MultiplayerGame({ roomCode, playerName, questions, onFin
 
   return (
     <div className="fixed inset-0 bg-[#f2f2f2] flex flex-col">
+      {showCoinPopup && (
+        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-50 animate-bounce">
+          <div className="bg-gradient-to-r from-yellow-400 to-amber-500 text-amber-950 font-black text-2xl px-8 py-4 rounded-2xl shadow-2xl flex items-center gap-3">
+            <span className="text-3xl">🪙</span>
+            <span>+100 Coins!</span>
+          </div>
+        </div>
+      )}
+
       <div className="bg-white shadow-lg px-8 py-6">
         <div className="max-w-7xl mx-auto">
           <h2 className="text-3xl md:text-4xl font-black text-[#333] text-center leading-tight">
@@ -131,9 +161,15 @@ export default function MultiplayerGame({ roomCode, playerName, questions, onFin
             </div>
           </div>
 
-          <div className="bg-white rounded-xl shadow-lg px-6 py-3">
-            <p className="text-sm text-gray-500">Your Score</p>
-            <p className="text-3xl font-black text-[#46178f]">{scores[playerName] || 0}</p>
+          <div className="flex items-center gap-6">
+            <div className="bg-gradient-to-r from-yellow-400 to-amber-500 rounded-xl px-5 py-3 shadow-lg flex items-center gap-2">
+              <span className="text-2xl"></span>
+              <span className="text-2xl font-black text-amber-950">{coinsEarned}</span>
+            </div>
+            <div className="bg-white rounded-xl shadow-lg px-6 py-3">
+              <p className="text-sm text-gray-500">Your Score</p>
+              <p className="text-3xl font-black text-[#46178f]">{scores[playerName] || 0}</p>
+            </div>
           </div>
         </div>
 

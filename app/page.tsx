@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import TriviaForm from "@/components/TriviaForm";
 import TriviaDisplay from "@/components/TriviaDisplay";
 import MultiplayerLobby from "@/components/MultiplayerLobby";
 import MultiplayerGame from "@/components/MultiplayerGame";
+import AuthForm from "@/components/AuthForm";
+import { getProfile, addCoins, recordGame, getLeaderboard, PlayerAccount } from "@/lib/accounts";
 
 export interface TriviaQuestion {
   question: string;
@@ -18,13 +20,49 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMultiplayer, setShowMultiplayer] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [leaderboard, setLeaderboard] = useState<PlayerAccount[]>([]);
+  const [user, setUser] = useState<PlayerAccount | null>(null);
   const [multiplayerState, setMultiplayerState] = useState<{
     roomCode: string;
     playerName: string;
     questions: TriviaQuestion[];
   } | null>(null);
 
+  useEffect(() => {
+    const saved = localStorage.getItem("aistm_username");
+    if (saved) {
+      getProfile(saved).then((profile) => {
+        if (profile) setUser(profile);
+        else localStorage.removeItem("aistm_username");
+      });
+    }
+  }, []);
+
+  const handleAuthSuccess = async (username: string) => {
+    localStorage.setItem("aistm_username", username);
+    const profile = await getProfile(username);
+    if (profile) setUser(profile);
+  };
+
+  const handleSignOut = () => {
+    localStorage.removeItem("aistm_username");
+    setUser(null);
+    setTrivia([]);
+  };
+
+  const refreshProfile = async () => {
+    if (user) {
+      const profile = await getProfile(user.username);
+      if (profile) setUser(profile);
+    }
+  };
+
   const handleGenerate = async (topic: string, difficulty: string, count: number) => {
+    if (!user) {
+      setError("Please log in first!");
+      return;
+    }
     setLoading(true);
     setError(null);
     setTrivia([]);
@@ -50,7 +88,8 @@ export default function Home() {
     }
   };
 
-  const handleStartMultiplayer = async (roomCode: string, playerName: string) => {
+  const handleStartMultiplayer = async (roomCode: string, name: string) => {
+    const finalName = name || user?.username || "Player";
     setLoading(true);
     try {
       const response = await fetch("/api/generate-trivia", {
@@ -66,7 +105,7 @@ export default function Home() {
       const data = await response.json();
       setMultiplayerState({
         roomCode,
-        playerName,
+        playerName: finalName,
         questions: data.questions
       });
     } catch (err) {
@@ -76,13 +115,31 @@ export default function Home() {
     }
   };
 
+  const handleFinish = async () => {
+    setTrivia([]);
+    await refreshProfile();
+  };
+
+  const openLeaderboard = async () => {
+    const players = await getLeaderboard();
+    setLeaderboard(players);
+    setShowLeaderboard(true);
+  };
+
+  if (!user) {
+    return <AuthForm onAuthSuccess={handleAuthSuccess} />;
+  }
+
   if (multiplayerState) {
     return (
       <MultiplayerGame
         roomCode={multiplayerState.roomCode}
         playerName={multiplayerState.playerName}
         questions={multiplayerState.questions}
-        onFinish={() => setMultiplayerState(null)}
+        onFinish={async () => {
+          setMultiplayerState(null);
+          await refreshProfile();
+        }}
       />
     );
   }
@@ -92,12 +149,55 @@ export default function Home() {
       <MultiplayerLobby
         onBack={() => setShowMultiplayer(false)}
         onStartGame={handleStartMultiplayer}
+        playerName={user.username}
       />
     );
   }
 
+  if (showLeaderboard) {
+    return (
+      <div className="fixed inset-0 bg-gradient-to-br from-[#46178f] via-[#6b21a8] to-[#46178f] flex items-center justify-center p-8">
+        <div className="bg-white/10 backdrop-blur-md border-2 border-white/20 rounded-3xl p-8 max-w-2xl w-full space-y-6">
+          <div className="flex justify-between items-center">
+            <h2 className="text-4xl font-black text-white">Leaderboard</h2>
+            <button
+              onClick={() => setShowLeaderboard(false)}
+              className="px-6 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl transition-all"
+            >
+              Back
+            </button>
+          </div>
+          <div className="space-y-3">
+            {leaderboard.length === 0 && (
+              <p className="text-purple-200 text-center py-8">No players yet. Start playing!</p>
+            )}
+            {leaderboard.map((p, idx) => (
+              <div key={p.id} className={`flex items-center justify-between p-4 rounded-xl ${
+                p.username === user.username ? "bg-purple-500/30 border-2 border-purple-400/50" :
+                idx === 0 ? "bg-yellow-500/20 border-2 border-yellow-400/50" :
+                idx === 1 ? "bg-gray-400/20 border-2 border-gray-300/50" :
+                idx === 2 ? "bg-orange-600/20 border-2 border-orange-500/50" :
+                "bg-white/5 border-2 border-white/10"
+              }`}>
+                <div className="flex items-center gap-4">
+                  <span className="text-2xl font-black text-white w-8">#{idx + 1}</span>
+                  <span className="text-xl font-bold text-white">{p.username}</span>
+                  {p.username === user.username && <span className="text-xs text-purple-300">(You)</span>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl">🪙</span>
+                  <span className="text-2xl font-black text-yellow-400">{p.coins}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (trivia.length > 0) {
-    return <TriviaDisplay questions={trivia} onFinish={() => setTrivia([])} />;
+    return <TriviaDisplay questions={trivia} onFinish={handleFinish} playerName={user.username} />;
   }
 
   return (
@@ -121,6 +221,28 @@ export default function Home() {
             <p className="text-xl text-purple-200 font-light">
               Artificial Intelligence Soccer Trivia Maker
             </p>
+          </div>
+
+          <div className="flex items-center gap-4 flex-wrap justify-center">
+            <div className="bg-gradient-to-r from-yellow-400 to-amber-500 rounded-2xl px-6 py-3 shadow-lg flex items-center gap-3">
+              <span className="text-3xl">🪙</span>
+              <div>
+                <p className="text-amber-900 text-xs font-bold uppercase">{user.username}</p>
+                <p className="text-2xl font-black text-amber-950">{user.coins} coins</p>
+              </div>
+            </div>
+            <button
+              onClick={openLeaderboard}
+              className="bg-white/10 hover:bg-white/20 border-2 border-white/20 text-white font-bold px-5 py-3 rounded-xl transition-all hover:scale-105 active:scale-95"
+            >
+              🏆 Leaderboard
+            </button>
+            <button
+              onClick={handleSignOut}
+              className="bg-red-500/20 hover:bg-red-500/30 border-2 border-red-500/30 text-red-200 font-bold px-5 py-3 rounded-xl transition-all hover:scale-105 active:scale-95"
+            >
+              Sign Out
+            </button>
           </div>
 
           <div className="w-full">
